@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Padel Tracker</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem; background: #f5f5f5; }
+  h1 { font-size: 1.5rem; }
+  .card { background: white; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  input, select, button { font-size: 1rem; padding: 0.5rem; margin: 0.25rem 0; }
+  input[type=text], input[type=number] { width: 100%; box-sizing: border-box; }
+  .row { display: flex; gap: 0.5rem; }
+  .row > * { flex: 1; }
+  button { cursor: pointer; background: #2d6a4f; color: white; border: none; border-radius: 4px; padding: 0.6rem; }
+  button.danger { background: #b91c1c; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+  th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #eee; }
+  .muted { color: #777; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+
+<h1>🎾 Padel Tracker</h1>
+
+<div class="card">
+  <h2>Add Match</h2>
+  <div class="row">
+    <input type="text" id="team1" placeholder="Team 1 (e.g. Josh & Sam)">
+    <input type="text" id="team2" placeholder="Team 2 (e.g. Alex & Pat)">
+  </div>
+  <div class="row">
+    <input type="number" id="score1" placeholder="Score 1">
+    <input type="number" id="score2" placeholder="Score 2">
+  </div>
+  <input type="text" id="week" placeholder="Week / date (optional)">
+  <button onclick="addMatch()">Add Match</button>
+</div>
+
+<div class="card">
+  <h2>Standings</h2>
+  <table id="standings"></table>
+</div>
+
+<div class="card">
+  <h2>Match History</h2>
+  <table id="history"></table>
+</div>
+
+<script>
+const KEY = 'padel-matches';
+const load = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+const save = (m) => localStorage.setItem(KEY, JSON.stringify(m));
+
+function addMatch() {
+  const t1 = document.getElementById('team1').value.trim();
+  const t2 = document.getElementById('team2').value.trim();
+  const s1 = parseInt(document.getElementById('score1').value);
+  const s2 = parseInt(document.getElementById('score2').value);
+  const week = document.getElementById('week').value.trim();
+  if (!t1 || !t2 || isNaN(s1) || isNaN(s2)) { alert('Fill in both teams and scores'); return; }
+
+  const matches = load();
+  matches.push({ t1, t2, s1, s2, week, date: new Date().toLocaleDateString() });
+  save(matches);
+  ['team1','team2','score1','score2','week'].forEach(id => document.getElementById(id).value = '');
+  render();
+}
+
+function deleteMatch(i) {
+  const matches = load();
+  matches.splice(i, 1);
+  save(matches);
+  render();
+}
+
+function playerNames(team) {
+  return team.split(/&|,/).map(s => s.trim()).filter(Boolean);
+}
+
+function computeStandings(matches) {
+  const stats = {};
+  const ensure = (p) => stats[p] || (stats[p] = { wins: 0, losses: 0, played: 0 });
+  matches.forEach(m => {
+    const p1 = playerNames(m.t1), p2 = playerNames(m.t2);
+    const team1Won = m.s1 > m.s2;
+    p1.forEach(p => { const s = ensure(p); s.played++; team1Won ? s.wins++ : s.losses++; });
+    p2.forEach(p => { const s = ensure(p); s.played++; team1Won ? s.losses++ : s.wins++; });
+  });
+  return Object.entries(stats).sort((a, b) => b[1].wins - a[1].wins);
+}
+
+function render() {
+  const matches = load();
+
+  const standings = computeStandings(matches);
+  const st = document.getElementById('standings');
+  st.innerHTML = '<tr><th>Player</th><th>Wins</th><th>Losses</th><th>Played</th></tr>' +
+    standings.map(([name, s]) => `<tr><td>${name}</td><td>${s.wins}</td><td>${s.losses}</td><td>${s.played}</td></tr>`).join('')
+    || '';
+  if (standings.length === 0) st.innerHTML += '<tr><td class="muted">No matches yet</td></tr>';
+
+  const hist = document.getElementById('history');
+  hist.innerHTML = '<tr><th>Week</th><th>Match</th><th>Score</th><th>Date</th><th></th></tr>' +
+    matches.slice().reverse().map((m, idx) => {
+      const i = matches.length - 1 - idx;
+      const winner = m.s1 > m.s2 ? m.t1 : m.t2;
+      return `<tr>
+        <td>${m.week || '-'}</td>
+        <td>${m.t1} vs ${m.t2}<br><span class="muted">Winner: ${winner}</span></td>
+        <td>${m.s1} - ${m.s2}</td>
+        <td class="muted">${m.date}</td>
+        <td><button class="danger" onclick="deleteMatch(${i})">✕</button></td>
+      </tr>`;
+    }).join('');
+  if (matches.length === 0) hist.innerHTML += '<tr><td class="muted">No matches recorded</td></tr>';
+}
+
+render();
+</script>
+
+</body>
+</html>
